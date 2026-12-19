@@ -1,0 +1,58 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-login-token
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+### Register device
+POST {{baseUrl}}/api/hardware
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "storeId": 1,
+  "name": "Front counter printer",
+  "type": "ReceiptPrinter",
+  "serialNumber": "RP-000123",
+  "manufacturer": "Example",
+  "model": "RP-80",
+  "purchaseDate": "2026-01-15T00:00:00Z",
+  "warrantyExpiresAt": "2028-01-15T00:00:00Z",
+  "status": "Active"
+}
+
+### List devices
+GET {{baseUrl}}/api/hardware?storeId=1
+Authorization: Bearer {{token}}
+
+### Add maintenance (replace id)
+POST {{baseUrl}}/api/hardware/{id}/maintenance
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "performedAt": "2026-12-18T09:00:00Z",
+  "description": "Cleaned print head and replaced feed roller",
+  "performedBy": "Technician",
+  "cost": 25.00,
+  "nextAction": "Check in 90 days"
+}
+
+### Add troubleshooting log (replace id)
+POST {{baseUrl}}/api/hardware/{id}/troubleshooting
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "loggedAt": "2026-12-18T09:30:00Z",
+  "issue": "Printer intermittently skips lines",
+  "resolution": "Adjusted print density",
+  "loggedBy": "Support",
+  "resolved": true
+}

@@ -1,0 +1,73 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-login-token
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+### Get settings
+GET {{baseUrl}}/api/settings
+Authorization: Bearer {{token}}
+
+### Update settings
+PUT {{baseUrl}}/api/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "storeName": "SmartPOS",
+  "storeAddress": "Cambodia",
+  "storePhone": "",
+  "currencyCode": "USD",
+  "currencySymbol": "$",
+  "taxPercent": 10,
+  "taxInclusive": false,
+  "receiptTemplate": "default",
+  "receiptHeader": "SmartPOS",
+  "receiptFooter": "Thank you"
+}
+
+### Permissions
+GET {{baseUrl}}/api/settings/permissions
+Authorization: Bearer {{token}}
+
+### Update permission
+PUT {{baseUrl}}/api/settings/permissions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Manager",
+  "permission": "Reports",
+  "allowed": true
+}
+
+### Audit history
+GET {{baseUrl}}/api/settings/audit?limit=200
+Authorization: Bearer {{token}}
+
+### Backup configuration
+GET {{baseUrl}}/api/settings/backup
+Authorization: Bearer {{token}}
+
+### Update backup configuration
+PUT {{baseUrl}}/api/settings/backup
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "enabled": true,
+  "schedule": "daily",
+  "destination": "backups",
+  "retentionDays": 30,
+  "lastRunAt": null
+}
+
+### Request backup
+POST {{baseUrl}}/api/settings/backup/run
+Authorization: Bearer {{token}}

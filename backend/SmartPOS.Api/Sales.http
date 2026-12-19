@@ -1,0 +1,49 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-login-token
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+### Search sales
+GET {{baseUrl}}/api/sales?receiptNumber=SP&cashier=Unknown
+Authorization: Bearer {{token}}
+
+### Filter by date
+GET {{baseUrl}}/api/sales?from=2026-01-01T00:00:00Z&to=2027-12-31T23:59:59Z
+Authorization: Bearer {{token}}
+
+### Sale detail (replace id)
+GET {{baseUrl}}/api/sales/{id}
+Authorization: Bearer {{token}}
+
+### Cashier history
+GET {{baseUrl}}/api/sales/cashiers/Unknown
+Authorization: Bearer {{token}}
+
+### Void sale (replace id)
+POST {{baseUrl}}/api/sales/{id}/void
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Incorrect transaction"
+}
+
+### Refund sale (replace id)
+POST {{baseUrl}}/api/sales/{id}/refund
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "amount": 5.00,
+  "reason": "Customer return",
+  "lines": [
+    { "productId": 1, "quantity": 1 }
+  ]
+}

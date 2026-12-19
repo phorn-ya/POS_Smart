@@ -1,0 +1,76 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-login-token
+
+### Login (copy token)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+### Current inventory
+GET {{baseUrl}}/api/inventory
+Authorization: Bearer {{token}}
+
+### Low-stock alerts
+GET {{baseUrl}}/api/inventory/alerts
+Authorization: Bearer {{token}}
+
+### Inventory history
+GET {{baseUrl}}/api/inventory/history
+Authorization: Bearer {{token}}
+
+### Stock in
+POST {{baseUrl}}/api/inventory/stock-in
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "storeId": 1,
+  "productId": 1,
+  "quantity": 25,
+  "reference": "PO-1001",
+  "note": "Supplier delivery"
+}
+
+### Stock out
+POST {{baseUrl}}/api/inventory/stock-out
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "storeId": 1,
+  "productId": 1,
+  "quantity": 5,
+  "reference": "DAMAGE-1",
+  "note": "Damaged goods"
+}
+
+### Adjustment
+PUT {{baseUrl}}/api/inventory/adjust
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "storeId": 1,
+  "productId": 1,
+  "newQuantity": 100,
+  "reference": "COUNT-1",
+  "note": "Cycle count"
+}
+
+### Transfer
+POST {{baseUrl}}/api/inventory/transfer
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fromStoreId": 1,
+  "toStoreId": 2,
+  "productId": 1,
+  "quantity": 10,
+  "reference": "TR-1001",
+  "note": "Branch replenishment"
+}

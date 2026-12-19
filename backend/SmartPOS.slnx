@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="SmartPOS.Api/SmartPOS.Api.csproj" />
+  <Project Path="SmartPOS.Application/SmartPOS.Application.csproj" />
+  <Project Path="SmartPOS.Domain/SmartPOS.Domain.csproj" />
+  <Project Path="SmartPOS.Infrastructure/SmartPOS.Infrastructure.csproj" />
+</Solution>
