@@ -6,15 +6,26 @@ namespace SmartPOS.Infrastructure.Data;
 public sealed class InMemoryHardwareRepository : IHardwareRepository
 {
     private readonly object _gate = new();
-    private readonly List<HardwareDevice> _devices = [];
-    private readonly List<HardwareMaintenance> _maintenance = [];
-    private readonly List<HardwareTroubleshootingLog> _troubleshooting = [];
+    private readonly JsonStateFile<HardwareState>? _stateFile;
+    private readonly List<HardwareDevice> _devices;
+    private readonly List<HardwareMaintenance> _maintenance;
+    private readonly List<HardwareTroubleshootingLog> _troubleshooting;
+
+    public InMemoryHardwareRepository(string? stateFile = null)
+    {
+        _stateFile = string.IsNullOrWhiteSpace(stateFile) ? null : new JsonStateFile<HardwareState>(stateFile, () => new());
+        var state = _stateFile?.Load() ?? new HardwareState();
+        _devices = state.Devices;
+        _maintenance = state.Maintenance;
+        _troubleshooting = state.Troubleshooting;
+    }
 
     public HardwareDevice Add(HardwareDevice device)
     {
         lock (_gate)
         {
             _devices.Add(device);
+            Persist();
             return device;
         }
     }
@@ -31,6 +42,7 @@ public sealed class InMemoryHardwareRepository : IHardwareRepository
             var index = _devices.FindIndex(d => d.Id == device.Id);
             if (index < 0) return null;
             _devices[index] = device;
+            Persist();
             return device;
         }
     }
@@ -50,6 +62,7 @@ public sealed class InMemoryHardwareRepository : IHardwareRepository
         lock (_gate)
         {
             _maintenance.Add(maintenance);
+            Persist();
             return maintenance;
         }
     }
@@ -69,6 +82,7 @@ public sealed class InMemoryHardwareRepository : IHardwareRepository
         lock (_gate)
         {
             _troubleshooting.Add(log);
+            Persist();
             return log;
         }
     }
@@ -81,5 +95,19 @@ public sealed class InMemoryHardwareRepository : IHardwareRepository
             if (!string.IsNullOrWhiteSpace(deviceId)) query = query.Where(l => l.DeviceId == deviceId);
             return query.OrderByDescending(l => l.LoggedAt).ToList();
         }
+    }
+
+    private void Persist() => _stateFile?.Save(new HardwareState
+    {
+        Devices = _devices.ToList(),
+        Maintenance = _maintenance.ToList(),
+        Troubleshooting = _troubleshooting.ToList()
+    });
+
+    private sealed class HardwareState
+    {
+        public List<HardwareDevice> Devices { get; set; } = [];
+        public List<HardwareMaintenance> Maintenance { get; set; } = [];
+        public List<HardwareTroubleshootingLog> Troubleshooting { get; set; } = [];
     }
 }

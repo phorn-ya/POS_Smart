@@ -8,6 +8,5 @@ public interface IInventoryRepository
     IReadOnlyCollection<InventoryBalance> GetBalances(int? storeId, int? productId);
     InventoryBalance? GetBalance(int storeId, int productId);
     IReadOnlyCollection<InventoryMovement> GetMovements(int? storeId, int? productId);
-    void SaveBalances(IEnumerable<InventoryBalance> balances);
-    InventoryMovement AddMovement(InventoryMovement movement);
+    void CommitChanges(IEnumerable<InventoryBalance> balances, IEnumerable<InventoryMovement> movements);
 }

@@ -4,7 +4,7 @@ using SmartPOS.Domain.Entities;
 
 namespace SmartPOS.Application.Services;
 
-public sealed class CheckoutService(ICartRepository carts, IProductRepository products, ISaleRepository sales,
+public sealed class CheckoutService(ICartRepository carts, IProductRepository products,
     IPosTransactionRepository transactions)
 {
     private static readonly HashSet<string> PaymentMethods = new(StringComparer.OrdinalIgnoreCase)
@@ -35,7 +35,6 @@ public sealed class CheckoutService(ICartRepository carts, IProductRepository pr
             var product = await products.GetByIdAsync(item.ProductId, cancellationToken);
             if (product is null) return CheckoutResult.Invalid($"Product {item.ProductId} no longer exists");
             if (!product.Active) return CheckoutResult.Invalid($"{product.Name} is inactive");
-            if (item.Quantity > product.Stock) return CheckoutResult.Invalid($"Insufficient stock for {product.Name}");
         }
 
         var sale = new Sale
@@ -60,14 +59,13 @@ public sealed class CheckoutService(ICartRepository carts, IProductRepository pr
         };
         if (!await transactions.RecordSaleAsync(sale, cancellationToken))
             return CheckoutResult.Invalid("Sale could not be recorded atomically");
-        sales.Add(sale);
         carts.Delete(cartId);
         return CheckoutResult.Success(ToReceipt(sale));
     }
 
-    public ReceiptDto? GetReceipt(string saleId)
+    public async Task<ReceiptDto?> GetReceiptAsync(string saleId, CancellationToken cancellationToken = default)
     {
-        var sale = sales.Get(saleId);
+        var sale = await transactions.GetSaleAsync(saleId, cancellationToken);
         return sale is null ? null : ToReceipt(sale);
     }
 

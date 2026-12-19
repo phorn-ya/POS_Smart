@@ -5,18 +5,18 @@ using SmartPOS.Domain.Entities;
 
 namespace SmartPOS.Application.Services;
 
-public sealed class ReceiptService(ISaleRepository sales, IReceiptReprintRepository reprints,
+public sealed class ReceiptService(IPosTransactionRepository transactions, IReceiptReprintRepository reprints,
     StoreInfoDto store)
 {
-    public ReceiptDocumentDto? GetDocument(string saleId)
+    public async Task<ReceiptDocumentDto?> GetDocumentAsync(string saleId, CancellationToken cancellationToken = default)
     {
-        var sale = sales.Get(saleId);
+        var sale = await transactions.GetSaleAsync(saleId, cancellationToken);
         return sale is null ? null : new ReceiptDocumentDto(store, CheckoutSaleToDto(sale));
     }
 
-    public string RenderText(string saleId)
+    public async Task<string> RenderTextAsync(string saleId, CancellationToken cancellationToken = default)
     {
-        var document = GetDocument(saleId);
+        var document = await GetDocumentAsync(saleId, cancellationToken);
         if (document is null) return string.Empty;
         var r = document.Receipt;
         var text = new StringBuilder();
@@ -39,9 +39,9 @@ public sealed class ReceiptService(ISaleRepository sales, IReceiptReprintReposit
         return text.ToString();
     }
 
-    public string RenderHtml(string saleId)
+    public async Task<string> RenderHtmlAsync(string saleId, CancellationToken cancellationToken = default)
     {
-        var document = GetDocument(saleId);
+        var document = await GetDocumentAsync(saleId, cancellationToken);
         if (document is null) return string.Empty;
         var r = document.Receipt;
         var lines = string.Join("", r.Items.Select(i =>
@@ -55,9 +55,10 @@ public sealed class ReceiptService(ISaleRepository sales, IReceiptReprintReposit
                $"<div>Tax: {r.TaxAmount:N2}</div><div class=\"total\">TOTAL: {r.Total:N2}</div></body></html>";
     }
 
-    public ReprintLogDto? LogReprint(string saleId, string reason, string authorizedBy)
+    public async Task<ReprintLogDto?> LogReprintAsync(string saleId, string reason, string authorizedBy,
+        CancellationToken cancellationToken = default)
     {
-        var sale = sales.Get(saleId);
+        var sale = await transactions.GetSaleAsync(saleId, cancellationToken);
         if (sale is null) return null;
         var reprint = reprints.Add(new ReceiptReprint
         {

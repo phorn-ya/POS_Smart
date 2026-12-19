@@ -4,5 +4,8 @@ public enum PaymentMethod
 {
     Cash,
     Card,
-    Qr
+    Qr,
+    MobileWallet,
+    Mobile,
+    Other
 }

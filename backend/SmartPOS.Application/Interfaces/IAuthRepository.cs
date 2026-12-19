@@ -10,4 +10,6 @@ public interface IAuthRepository
     AuthSession CreateSession(string userId);
     bool RevokeSession(string token);
     IReadOnlyCollection<User> GetAll();
+    User Add(User user);
+    User? Update(User user);
 }

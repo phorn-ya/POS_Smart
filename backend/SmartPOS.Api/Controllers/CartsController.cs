@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartPOS.Application.DTOs;
 using SmartPOS.Application.Services;
@@ -6,6 +7,7 @@ namespace SmartPOS.Api.Controllers;
 
 [ApiController]
 [Route("api/carts")]
+[Authorize(Roles = "Admin,Manager,Cashier")]
 public sealed class CartsController(BarcodeScannerService scanner) : ControllerBase
 {
     [HttpPost]

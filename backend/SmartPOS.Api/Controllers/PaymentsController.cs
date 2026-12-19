@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartPOS.Application.DTOs;
 using SmartPOS.Application.Services;
@@ -7,6 +8,7 @@ namespace SmartPOS.Api.Controllers;
 
 [ApiController]
 [Route("api/payments")]
+[Authorize(Roles = "Admin,Manager,Cashier")]
 public sealed class PaymentsController(PaymentService payments) : ControllerBase
 {
     [HttpGet]

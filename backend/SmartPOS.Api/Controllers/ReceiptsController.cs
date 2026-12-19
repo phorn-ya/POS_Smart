@@ -11,28 +11,30 @@ namespace SmartPOS.Api.Controllers;
 public sealed class ReceiptsController(ReceiptService receipts) : ControllerBase
 {
     [HttpGet("{saleId}")]
-    public IActionResult Get(string saleId)
+    public async Task<IActionResult> Get(string saleId, CancellationToken cancellationToken)
     {
-        var document = receipts.GetDocument(saleId);
+        var document = await receipts.GetDocumentAsync(saleId, cancellationToken);
         return document is null ? NotFound() : Ok(document);
     }
 
     [HttpPost("{saleId}/print")]
-    public IActionResult Print(string saleId, [FromQuery] string format = "html")
+    public async Task<IActionResult> Print(string saleId, [FromQuery] string format = "html",
+        CancellationToken cancellationToken = default)
     {
         if (format.Equals("text", StringComparison.OrdinalIgnoreCase))
         {
-            var text = receipts.RenderText(saleId);
+            var text = await receipts.RenderTextAsync(saleId, cancellationToken);
             return string.IsNullOrEmpty(text) ? NotFound() : Content(text, "text/plain");
         }
 
-        var html = receipts.RenderHtml(saleId);
+        var html = await receipts.RenderHtmlAsync(saleId, cancellationToken);
         return string.IsNullOrEmpty(html) ? NotFound() : Content(html, "text/html");
     }
 
     [HttpPost("{saleId}/reprint")]
     [Authorize(Roles = "Admin,Manager")]
-    public IActionResult Reprint(string saleId, ReprintReceiptRequest request)
+    public async Task<IActionResult> Reprint(string saleId, ReprintReceiptRequest request,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Reason))
             return BadRequest(new { message = "Reprint reason is required" });
@@ -40,9 +42,9 @@ public sealed class ReceiptsController(ReceiptService receipts) : ControllerBase
         var authorizedBy = User.Identity?.Name;
         if (string.IsNullOrWhiteSpace(authorizedBy))
             return Unauthorized();
-        var reprint = receipts.LogReprint(saleId, request.Reason, authorizedBy);
+        var reprint = await receipts.LogReprintAsync(saleId, request.Reason, authorizedBy, cancellationToken);
         if (reprint is null) return NotFound();
-        return Ok(new { reprint, document = receipts.GetDocument(saleId) });
+        return Ok(new { reprint, document = await receipts.GetDocumentAsync(saleId, cancellationToken) });
     }
 
     [HttpGet("reprints")]

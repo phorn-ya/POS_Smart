@@ -4,7 +4,8 @@ using SmartPOS.Domain.Entities;
 
 namespace SmartPOS.Application.Services;
 
-public sealed class BarcodeScannerService(IProductRepository products, ICartRepository carts)
+public sealed class BarcodeScannerService(IProductRepository products, ICartRepository carts,
+    IInventoryRepository inventory)
 {
     public ShoppingCartDto CreateCart() => ToDto(carts.Create());
 
@@ -22,12 +23,13 @@ public sealed class BarcodeScannerService(IProductRepository products, ICartRepo
         var product = await products.GetByBarcodeAsync(barcode.Trim(), cancellationToken);
         if (product is null) return ScanResult.UnknownBarcode();
         if (!product.Active) return ScanResult.InactiveProduct();
+        var availableStock = inventory.GetBalance(1, product.Id)?.Quantity ?? product.Stock;
 
         var items = cart.Items.ToList();
         var existing = items.FirstOrDefault(i => i.ProductId == product.Id);
         var requestedQuantity = existing is null ? 1 : existing.Quantity + 1;
-        if (requestedQuantity > product.Stock)
-            return ScanResult.StockLimit(product.Stock);
+        if (requestedQuantity > availableStock)
+            return ScanResult.StockLimit(availableStock);
 
         if (existing is null)
         {
@@ -76,7 +78,8 @@ public sealed class BarcodeScannerService(IProductRepository products, ICartRepo
 
         var product = await products.GetByIdAsync(productId, cancellationToken);
         if (product is null) return CartQuantityResult.ItemNotFound();
-        if (quantity > product.Stock) return CartQuantityResult.StockLimit(product.Stock);
+        var availableStock = inventory.GetBalance(1, product.Id)?.Quantity ?? product.Stock;
+        if (quantity > availableStock) return CartQuantityResult.StockLimit(availableStock);
 
         var items = cart.Items.Select(i => i.ProductId == productId ? i with { Quantity = quantity } : i).ToList();
         var updated = carts.Save(new ShoppingCart { Id = cart.Id, Items = items });

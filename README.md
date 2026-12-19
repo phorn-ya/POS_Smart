@@ -1,49 +1,46 @@
-# SmartPOS starter (C# + React)
+# SmartPOS
 
-This is a **runnable barcode-to-cart prototype**, plus placeholders for the planned modules. It is **not** a complete retail POS. Product data is in memory; checkout does not charge customers or change inventory.
-
-## Requirements
-- .NET 10 SDK
-- Node.js 20.19+ or 22.12+
-- Docker Engine with Docker Compose
+SmartPOS is a retail operations dashboard and point-of-sale application built with React, ASP.NET Core, and Entity Framework Core.
 
 ## Run with Docker Compose
-Create `.env` from the example:
+
+Create `.env` from the example, then start the app:
 
 ```powershell
 Copy-Item .env.example .env
 docker compose up -d --build
-docker compose ps
 ```
 
-Open the frontend at http://localhost:8081. The frontend serves the built app and proxies `/api` requests to the backend container. The API is also available locally at http://localhost:5000; it binds to loopback only. Docker uses SQLite for the EF Core tables and stores its database in the persistent `smartpos_api_data` volume. Change `FRONTEND_PORT` or `API_PORT` in `.env` if needed.
+Open the app at http://localhost:8081. The API is available at http://localhost:5000. The API listens on loopback by default; set `API_PORT` and `FRONTEND_PORT` in `.env` to change the host ports.
 
-Stop the containers with `docker compose down`. To also delete the SQLite database volume and its data, use `docker compose down -v`.
+The default development account is `admin` / `admin123`. Change its password before using the app with real business data.
 
-## Run backend (terminal 1)
+The named Docker volume `smartpos_api_data` stores the SQLite database, product catalog, user accounts and sessions, stores, hardware, and system settings. `docker compose down` keeps this data. `docker compose down -v` removes it.
+
+## Run locally
+
+Run the API from `backend/SmartPOS.Api`:
+
 ```powershell
-cd backend/SmartPOS.Api
 dotnet run --urls http://localhost:5000
 ```
-Test: http://localhost:5000/api/products/barcode/10001
 
-## Run frontend (terminal 2)
+Run the frontend from `frontend`:
+
 ```powershell
-cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:5173 and type `10001` then Enter. A USB HID keyboard-mode barcode scanner should also work when the input has focus and the scanner is configured to send Enter.
 
-## Planned modules
-Authentication/roles; products/categories/barcodes; POS cart/checkout; SQL Server inventory and stock movements; payments; receipts and print bridge; sales/returns; reporting; stores/registers; hardware inventory; settings/audit.
+The development frontend is at http://localhost:5173.
 
-## Implementation order
-1. EF Core + SQL Server, product/category CRUD and barcode uniqueness.
-2. ASP.NET Core Identity and role-based authorization.
-3. Inventory per store, stock movement ledger, atomic conditional SQL deduction, idempotent checkout.
-4. React management pages and real checkout integration.
-5. Receipt printing and approved payment-provider integration.
-6. Concurrency tests, backup/restore, security, and deployment.
+## Backend modules
 
-**Safety:** Never trust client prices or stock. The backend must validate and atomically commit sales and inventory changes. Payment provider integrations require certified SDK/API and reconciliation.
+- Authentication, role-based access, and persistent user accounts
+- Product and category catalog
+- Barcode carts, checkout, sales, receipts, and refunds
+- Per-store inventory balances and movement history
+- Persistent payments, stores, POS terminals, and hardware records
+- Reporting and system settings, permissions, audit history, and backup configuration
+
+Checkout atomically records the sale, payment, and stock deduction in SQLite. Card and mobile methods are recorded as application payment methods; no external payment processor is connected. The backup endpoint records a backup request but does not copy the database to an external destination.

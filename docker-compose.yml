@@ -9,6 +9,11 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       DB_PROVIDER: SQLite
       ConnectionStrings__SmartPos: Data Source=/data/smartpos.db
+      Auth__SessionFile: /data/auth-sessions.json
+      Catalog__File: /data/catalog.json
+      Stores__File: /data/stores.json
+      Hardware__File: /data/hardware.json
+      System__File: /data/system.json
     volumes:
       - smartpos_api_data:/data
     ports:

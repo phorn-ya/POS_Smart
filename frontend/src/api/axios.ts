@@ -12,5 +12,14 @@ apiClient.interceptors.request.use((config) => {
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(new Error(error.response?.data?.message || error.message)),
+  (error) => {
+    if (error.response?.status === 401) {
+      const token = localStorage.getItem("smartpos-token");
+      if (token) {
+        localStorage.removeItem("smartpos-token");
+        window.dispatchEvent(new Event("smartpos:unauthorized"));
+      }
+    }
+    return Promise.reject(new Error(error.response?.data?.message || error.message));
+  },
 );

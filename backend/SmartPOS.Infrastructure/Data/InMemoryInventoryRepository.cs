@@ -59,7 +59,7 @@ public sealed class InMemoryInventoryRepository : IInventoryRepository
         }
     }
 
-    public void SaveBalances(IEnumerable<InventoryBalance> balances)
+    public void CommitChanges(IEnumerable<InventoryBalance> balances, IEnumerable<InventoryMovement> movements)
     {
         lock (_gate)
         {
@@ -68,15 +68,7 @@ public sealed class InMemoryInventoryRepository : IInventoryRepository
                 var index = _balances.FindIndex(b => b.StoreId == balance.StoreId && b.ProductId == balance.ProductId);
                 if (index >= 0) _balances[index] = balance;
             }
-        }
-    }
-
-    public InventoryMovement AddMovement(InventoryMovement movement)
-    {
-        lock (_gate)
-        {
-            _movements.Add(movement);
-            return movement;
+            _movements.AddRange(movements);
         }
     }
 }

@@ -6,13 +6,20 @@ namespace SmartPOS.Infrastructure.Data;
 public sealed class InMemoryStoreRepository : IStoreRepository
 {
     private readonly object _gate = new();
-    private readonly List<Store> _stores =
-    [
-        new Store { Id = 1, Name = "Main Store", Address = "Cambodia", Phone = "", Active = true },
-        new Store { Id = 2, Name = "Branch Store", Address = "", Phone = "", Active = true }
-    ];
-    private readonly List<PosTerminal> _terminals = [];
-    private readonly Dictionary<int, HashSet<string>> _employees = [];
+    private readonly JsonStateFile<StoreState>? _stateFile;
+    private readonly List<Store> _stores;
+    private readonly List<PosTerminal> _terminals;
+    private readonly Dictionary<int, HashSet<string>> _employees;
+
+    public InMemoryStoreRepository(string? stateFile = null)
+    {
+        _stateFile = string.IsNullOrWhiteSpace(stateFile) ? null : new JsonStateFile<StoreState>(stateFile, Seed);
+        var state = _stateFile?.Load() ?? Seed();
+        _stores = state.Stores;
+        _terminals = state.Terminals;
+        _employees = state.Employees.ToDictionary(pair => pair.Key, pair => pair.Value.ToHashSet());
+        if (_stateFile is not null && !File.Exists(stateFile)) Persist();
+    }
 
     public IReadOnlyCollection<Store> GetStores()
     {
@@ -30,6 +37,7 @@ public sealed class InMemoryStoreRepository : IStoreRepository
         {
             var created = store with { Id = _stores.Count == 0 ? 1 : _stores.Max(s => s.Id) + 1 };
             _stores.Add(created);
+            Persist();
             return created;
         }
     }
@@ -41,6 +49,7 @@ public sealed class InMemoryStoreRepository : IStoreRepository
             var index = _stores.FindIndex(s => s.Id == store.Id);
             if (index < 0) return null;
             _stores[index] = store;
+            Persist();
             return store;
         }
     }
@@ -61,6 +70,7 @@ public sealed class InMemoryStoreRepository : IStoreRepository
         {
             var created = terminal with { Id = Guid.NewGuid().ToString("N") };
             _terminals.Add(created);
+            Persist();
             return created;
         }
     }
@@ -79,7 +89,7 @@ public sealed class InMemoryStoreRepository : IStoreRepository
                 ids = [];
                 _employees[storeId] = ids;
             }
-            ids.Add(userId);
+            if (ids.Add(userId)) Persist();
         }
     }
 
@@ -88,7 +98,30 @@ public sealed class InMemoryStoreRepository : IStoreRepository
         lock (_gate)
         {
             if (_employees.TryGetValue(storeId, out var ids))
-                ids.Remove(userId);
+                if (ids.Remove(userId)) Persist();
         }
+    }
+
+    private void Persist() => _stateFile?.Save(new StoreState
+    {
+        Stores = _stores.ToList(),
+        Terminals = _terminals.ToList(),
+        Employees = _employees.ToDictionary(pair => pair.Key, pair => pair.Value.ToList())
+    });
+
+    private static StoreState Seed() => new()
+    {
+        Stores =
+        [
+            new Store { Id = 1, Name = "Main Store", Address = "Cambodia", Active = true },
+            new Store { Id = 2, Name = "Branch Store", Active = true }
+        ]
+    };
+
+    private sealed class StoreState
+    {
+        public List<Store> Stores { get; set; } = [];
+        public List<PosTerminal> Terminals { get; set; } = [];
+        public Dictionary<int, List<string>> Employees { get; set; } = [];
     }
 }

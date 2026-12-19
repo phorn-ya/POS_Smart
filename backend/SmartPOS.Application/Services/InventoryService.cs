@@ -28,11 +28,13 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
             .Select(ToMovementDto).ToList();
 
     public InventoryOperationResult StockIn(InventoryChangeRequest request)
-        => ApplyChange(request.StoreId, request.ProductId, request.Quantity, InventoryMovementType.StockIn,
-            request.Reference, request.Note);
+        => request.Quantity <= 0
+            ? InventoryOperationResult.Invalid("Quantity must be positive")
+            : ApplyChange(request.StoreId, request.ProductId, request.Quantity, InventoryMovementType.StockIn,
+                request.Reference, request.Note);
 
     public InventoryOperationResult StockOut(InventoryChangeRequest request)
-        => request.Quantity < 0
+        => request.Quantity <= 0
             ? InventoryOperationResult.Invalid("Quantity must be positive")
             : ApplyChange(request.StoreId, request.ProductId, -request.Quantity, InventoryMovementType.StockOut,
                 request.Reference, request.Note);
@@ -57,11 +59,10 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
         if (source.Quantity < request.Quantity) return InventoryOperationResult.Invalid("Insufficient stock");
 
         var now = DateTimeOffset.UtcNow;
-        inventory.SaveBalances([
+        inventory.CommitChanges([
             source with { Quantity = source.Quantity - request.Quantity },
             destination with { Quantity = destination.Quantity + request.Quantity }
-        ]);
-        inventory.AddMovement(new InventoryMovement
+        ], [new InventoryMovement
         {
             StoreId = source.StoreId,
             ProductId = request.ProductId,
@@ -72,8 +73,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
             Reference = request.Reference,
             Note = request.Note,
             CreatedAt = now
-        });
-        inventory.AddMovement(new InventoryMovement
+        }, new InventoryMovement
         {
             StoreId = destination.StoreId,
             ProductId = request.ProductId,
@@ -84,7 +84,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
             Reference = request.Reference,
             Note = request.Note,
             CreatedAt = now
-        });
+        }]);
         return InventoryOperationResult.Success();
     }
 
@@ -96,8 +96,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
         if (balance is null) return InventoryOperationResult.NotFound();
         var quantityAfter = balance.Quantity + quantityChange;
         if (quantityAfter < 0) return InventoryOperationResult.Invalid("Insufficient stock");
-        inventory.SaveBalances([balance with { Quantity = quantityAfter }]);
-        inventory.AddMovement(new InventoryMovement
+        inventory.CommitChanges([balance with { Quantity = quantityAfter }], [new InventoryMovement
         {
             StoreId = storeId,
             ProductId = productId,
@@ -107,7 +106,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IProductRep
             Reference = reference,
             Note = note,
             CreatedAt = DateTimeOffset.UtcNow
-        });
+        }]);
         return InventoryOperationResult.Success();
     }
 

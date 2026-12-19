@@ -18,18 +18,23 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod());
 });
 
-var catalogFile = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "catalog.json");
+var catalogFile = builder.Configuration["Catalog:File"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "catalog.json");
 builder.Services.AddSingleton<JsonCatalogRepository>(_ => new JsonCatalogRepository(catalogFile));
 builder.Services.AddSingleton<IProductRepository>(provider => provider.GetRequiredService<JsonCatalogRepository>());
 builder.Services.AddSingleton<ICategoryRepository>(provider => provider.GetRequiredService<JsonCatalogRepository>());
 builder.Services.AddSingleton<ICartRepository, InMemoryCartRepository>();
-builder.Services.AddSingleton<ISaleRepository, InMemorySaleRepository>();
-builder.Services.AddSingleton<IPaymentRepository, InMemoryPaymentRepository>();
+builder.Services.AddScoped<IPaymentRepository, EfPaymentRepository>();
 builder.Services.AddSingleton<IReceiptReprintRepository, InMemoryReceiptReprintRepository>();
-builder.Services.AddSingleton<IAuthRepository, InMemoryAuthRepository>();
-builder.Services.AddSingleton<IStoreRepository, InMemoryStoreRepository>();
-builder.Services.AddSingleton<IHardwareRepository, InMemoryHardwareRepository>();
-builder.Services.AddSingleton<ISystemRepository, InMemorySystemRepository>();
+var authSessionFile = builder.Configuration["Auth:SessionFile"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "auth-sessions.json");
+builder.Services.AddSingleton<IAuthRepository>(_ => new InMemoryAuthRepository(authSessionFile));
+builder.Services.AddSingleton<IStoreRepository>(_ => new InMemoryStoreRepository(
+    builder.Configuration["Stores:File"]));
+builder.Services.AddSingleton<IHardwareRepository>(_ => new InMemoryHardwareRepository(
+    builder.Configuration["Hardware:File"]));
+builder.Services.AddSingleton<ISystemRepository>(_ => new InMemorySystemRepository(
+    builder.Configuration["System:File"]));
 builder.Services.AddDbContext<SmartPosDbContext>(options =>
 {
     var provider = builder.Configuration["DB_PROVIDER"] ?? "SQLite";
@@ -41,8 +46,7 @@ builder.Services.AddDbContext<SmartPosDbContext>(options =>
         options.UseSqlite(connectionString);
 });
 builder.Services.AddScoped<IPosTransactionRepository, EfPosTransactionRepository>();
-builder.Services.AddSingleton<IInventoryRepository>(provider =>
-    new InMemoryInventoryRepository(provider.GetRequiredService<IProductRepository>()));
+builder.Services.AddScoped<IInventoryRepository, EfInventoryRepository>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<BarcodeScannerService>();
@@ -62,7 +66,7 @@ builder.Services.AddScoped<ReceiptService>(provider =>
 {
     var store = provider.GetRequiredService<IConfiguration>().GetSection("Store");
     return new ReceiptService(
-        provider.GetRequiredService<ISaleRepository>(),
+        provider.GetRequiredService<IPosTransactionRepository>(),
         provider.GetRequiredService<IReceiptReprintRepository>(),
         new SmartPOS.Application.DTOs.StoreInfoDto(
             store["Name"] ?? "SmartPOS",
@@ -78,6 +82,80 @@ if (dbProvider.Equals("SQLite", StringComparison.OrdinalIgnoreCase))
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<SmartPosDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "PaymentTransactions" (
+            "Id" TEXT NOT NULL CONSTRAINT "PK_PaymentTransactions" PRIMARY KEY,
+            "SaleId" TEXT NULL,
+            "Amount" TEXT NOT NULL,
+            "Method" TEXT NOT NULL,
+            "Status" TEXT NOT NULL,
+            "ProviderReference" TEXT NULL,
+            "CreatedAt" TEXT NOT NULL,
+            "CompletedAt" TEXT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_PaymentTransactions_SaleId" ON "PaymentTransactions" ("SaleId");
+        CREATE TABLE IF NOT EXISTS "PaymentRefunds" (
+            "Id" TEXT NOT NULL CONSTRAINT "PK_PaymentRefunds" PRIMARY KEY,
+            "PaymentId" TEXT NOT NULL,
+            "Amount" TEXT NOT NULL,
+            "Reason" TEXT NULL,
+            "RefundedAt" TEXT NOT NULL,
+            CONSTRAINT "FK_PaymentRefunds_PaymentTransactions_PaymentId"
+                FOREIGN KEY ("PaymentId") REFERENCES "PaymentTransactions" ("Id") ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS "InventoryMovements" (
+            "Id" TEXT NOT NULL CONSTRAINT "PK_InventoryMovements" PRIMARY KEY,
+            "StoreId" INTEGER NOT NULL,
+            "ProductId" INTEGER NOT NULL,
+            "Type" TEXT NOT NULL,
+            "QuantityChange" INTEGER NOT NULL,
+            "QuantityAfter" INTEGER NOT NULL,
+            "RelatedStoreId" INTEGER NULL,
+            "Reference" TEXT NULL,
+            "Note" TEXT NULL,
+            "CreatedAt" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS "SaleRefundLines" (
+            "RefundId" TEXT NOT NULL,
+            "ProductId" INTEGER NOT NULL,
+            "Quantity" INTEGER NOT NULL,
+            CONSTRAINT "PK_SaleRefundLines" PRIMARY KEY ("RefundId", "ProductId"),
+            CONSTRAINT "FK_SaleRefundLines_SaleRefunds_RefundId"
+                FOREIGN KEY ("RefundId") REFERENCES "SaleRefunds" ("Id") ON DELETE CASCADE
+        );
+        """);
+
+    var legacyPayments = await db.Payments.AsNoTracking().ToListAsync();
+    if (legacyPayments.Count > 0)
+    {
+        var knownPaymentIds = await db.PaymentTransactions.Select(payment => payment.Id).ToListAsync();
+        var knownSaleIds = await db.PaymentTransactions.Where(payment => payment.SaleId != null)
+            .Select(payment => payment.SaleId!).ToListAsync();
+        var saleIds = legacyPayments.Where(payment => payment.SaleId != null)
+            .Select(payment => payment.SaleId!).Distinct().ToList();
+        var sales = await db.Sales.AsNoTracking().Where(sale => saleIds.Contains(sale.Id))
+            .ToDictionaryAsync(sale => sale.Id);
+        var migratedPayments = legacyPayments
+            .Where(payment => !knownPaymentIds.Contains(payment.Id) &&
+                (payment.SaleId == null || !knownSaleIds.Contains(payment.SaleId)))
+            .Select(payment => new PersistentPaymentTransaction
+            {
+                Id = payment.Id,
+                SaleId = payment.SaleId,
+                Amount = payment.Amount,
+                Method = payment.SaleId is not null && sales.TryGetValue(payment.SaleId, out var sale)
+                    ? sale.PaymentMethod : "Cash",
+                Status = payment.Status,
+                CreatedAt = payment.UpdatedAt,
+                CompletedAt = payment.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase)
+                    ? payment.UpdatedAt : null
+            }).ToList();
+        if (migratedPayments.Count > 0)
+        {
+            db.PaymentTransactions.AddRange(migratedPayments);
+            await db.SaveChangesAsync();
+        }
+    }
 }
 
 app.UseCors("Frontend");

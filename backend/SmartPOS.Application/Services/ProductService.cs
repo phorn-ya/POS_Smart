@@ -1,16 +1,20 @@
 using SmartPOS.Application.DTOs;
 using SmartPOS.Application.Interfaces;
 using SmartPOS.Domain.Entities;
+using SmartPOS.Domain.Enums;
 
 namespace SmartPOS.Application.Services;
 
-public sealed class ProductService(IProductRepository repository)
+public sealed class ProductService(IProductRepository repository, IInventoryRepository inventory)
 {
     public async Task<IReadOnlyCollection<ProductDto>> SearchAsync(string? search, int? categoryId, bool? active,
         decimal? minPrice, decimal? maxPrice, CancellationToken cancellationToken = default)
     {
         var products = await repository.SearchAsync(search, categoryId, active, minPrice, maxPrice, cancellationToken);
-        return products.Select(ToDto).ToList();
+        var stockByProduct = inventory.GetBalances(1, null).ToDictionary(balance => balance.ProductId,
+            balance => balance.Quantity);
+        return products.Select(product => ToDto(product,
+            stockByProduct.GetValueOrDefault(product.Id, product.Stock))).ToList();
     }
 
     public async Task<ProductDto?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default)
@@ -41,6 +45,7 @@ public sealed class ProductService(IProductRepository repository)
             CategoryId = request.CategoryId,
             Active = request.Active
         }, cancellationToken);
+        inventory.GetBalance(1, product.Id);
         return ToDto(product);
     }
 
@@ -66,6 +71,25 @@ public sealed class ProductService(IProductRepository repository)
             ImageUrl = request.ImageUrl,
             Active = request.Active
         }, cancellationToken);
+        if (product is not null)
+        {
+            var balance = inventory.GetBalance(1, product.Id);
+            if (balance is not null && balance.Quantity != request.Stock)
+            {
+                var now = DateTimeOffset.UtcNow;
+                inventory.CommitChanges([balance with { Quantity = request.Stock }], [new InventoryMovement
+                {
+                    StoreId = 1,
+                    ProductId = product.Id,
+                    Type = InventoryMovementType.Adjustment,
+                    QuantityChange = request.Stock - balance.Quantity,
+                    QuantityAfter = request.Stock,
+                    Reference = "product-update",
+                    Note = "Stock updated from product management",
+                    CreatedAt = now
+                }]);
+            }
+        }
         return product is null ? null : ToDto(product);
     }
 
@@ -75,7 +99,8 @@ public sealed class ProductService(IProductRepository repository)
     private static bool IsValid(string name, string barcode, decimal price, int stock)
         => !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(barcode) && price >= 0 && stock >= 0;
 
-    private static ProductDto ToDto(Product product)
-        => new(product.Id, product.Name, product.Barcode, product.Price, product.Stock,
+    private ProductDto ToDto(Product product, int? stock = null)
+        => new(product.Id, product.Name, product.Barcode, product.Price,
+            stock ?? inventory.GetBalance(1, product.Id)?.Quantity ?? product.Stock,
             product.CategoryId, product.ImageUrl, product.Active);
 }

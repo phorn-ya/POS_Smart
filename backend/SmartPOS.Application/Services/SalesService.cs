@@ -4,7 +4,7 @@ using SmartPOS.Domain.Entities;
 
 namespace SmartPOS.Application.Services;
 
-public sealed class SalesService(ISaleRepository sales, IPosTransactionRepository transactions)
+public sealed class SalesService(IPosTransactionRepository transactions)
 {
     public async Task<IReadOnlyCollection<SaleSummaryDto>> SearchAsync(string? receiptNumber, DateTimeOffset? from,
         DateTimeOffset? to, string? cashier, CancellationToken cancellationToken = default)
@@ -32,20 +32,19 @@ public sealed class SalesService(ISaleRepository sales, IPosTransactionRepositor
     public async Task<SaleOperationResult> VoidAsync(string id, VoidSaleRequest request, string processedBy,
         CancellationToken cancellationToken = default)
     {
-        var sale = sales.Get(id);
+        var sale = await transactions.GetSaleAsync(id, cancellationToken);
         if (sale is null) return SaleOperationResult.NotFound();
         if (sale.Status == SaleStatus.Voided) return SaleOperationResult.Invalid("Sale is already voided");
         if (string.IsNullOrWhiteSpace(request.Reason)) return SaleOperationResult.Invalid("Reason is required");
         var updated = await transactions.VoidSaleAsync(id, request.Reason.Trim(), processedBy, cancellationToken);
         if (updated is null) return SaleOperationResult.Invalid("Sale could not be voided atomically");
-        sales.Update(updated);
         return SaleOperationResult.Success(ToDetail(updated));
     }
 
     public async Task<SaleOperationResult> RefundAsync(string id, RefundSaleRequest request, string processedBy,
         CancellationToken cancellationToken = default)
     {
-        var sale = sales.Get(id);
+        var sale = await transactions.GetSaleAsync(id, cancellationToken);
         if (sale is null) return SaleOperationResult.NotFound();
         if (sale.Status == SaleStatus.Voided) return SaleOperationResult.Invalid("Voided sales cannot be refunded");
         if (request.Amount <= 0 || string.IsNullOrWhiteSpace(request.Reason))
@@ -65,7 +64,6 @@ public sealed class SalesService(ISaleRepository sales, IPosTransactionRepositor
         var updated = await transactions.RefundSaleAsync(id, request.Amount, request.Reason.Trim(),
             processedBy, lines, cancellationToken);
         if (updated is null) return SaleOperationResult.Invalid("Sale could not be refunded atomically");
-        sales.Update(updated);
         return SaleOperationResult.Success(ToDetail(updated));
     }
 
